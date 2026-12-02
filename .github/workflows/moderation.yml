@@ -1,0 +1,103 @@
+name: Certificate moderation
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Check up to 50 pending records without sending verdicts
+        type: boolean
+        default: true
+      benchmark:
+        description: Evaluate candidate models with synthetic examples only
+        type: boolean
+        default: false
+
+concurrency:
+  group: certificate-moderation
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  moderate:
+    if: ${{ !inputs.benchmark }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      review: ${{ steps.run.outputs.review }}
+    env:
+      MODERATION_MODEL: ${{ vars.MODERATION_MODEL }}
+      MODERATION_MODEL_REVISION: ${{ vars.MODERATION_MODEL_REVISION }}
+      MODERATION_MODEL_SHA256: ${{ vars.MODERATION_MODEL_SHA256 }}
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests
+      - name: Check pending queue
+        id: queue
+        env:
+          MODERATION_TOKEN: ${{ secrets.MODERATION_TOKEN }}
+        run: python3 moderator.py --github-output "$GITHUB_OUTPUT"
+      - name: Cache verified model files
+        if: steps.queue.outputs.pending == 'true' && env.MODERATION_MODEL != ''
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .models/weights
+          key: moderation-gguf-${{ env.MODERATION_MODEL }}-${{ env.MODERATION_MODEL_REVISION }}-${{ env.MODERATION_MODEL_SHA256 }}
+      - name: Moderate pending certificates
+        id: run
+        if: steps.queue.outputs.pending == 'true'
+        env:
+          MODERATION_TOKEN: ${{ secrets.MODERATION_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          report="$RUNNER_TEMP/moderation-report.md"
+          trap 'if [[ -f "$report" ]]; then cat "$report" >> "$GITHUB_STEP_SUMMARY"; fi' EXIT
+          args=()
+          if [[ "$DRY_RUN" == true ]]; then args+=(--dry-run); fi
+          python3 moderator.py "${args[@]}" --report-file "$report" --review-output "$GITHUB_OUTPUT"
+      - name: Report empty queue
+        if: steps.queue.outputs.pending == 'false'
+        run: |
+          printf '## Модерация на удостоверения\n- approved — 0\n- rejected — 0\n- unsure — 0\n' >> "$GITHUB_STEP_SUMMARY"
+
+  review:
+    if: ${{ always() && needs.moderate.outputs.review != '' }}
+    needs: moderate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          persist-credentials: false
+      - name: Update the review issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEW: ${{ needs.moderate.outputs.review }}
+        run: python3 review_issue.py
+
+  benchmark:
+    if: inputs.benchmark
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [qwen, qwen3]
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          persist-credentials: false
+      - name: Evaluate model and report metrics
+        env:
+          MODEL: ${{ matrix.model }}
+        run: |
+          set -o pipefail
+          python3 models.py "$MODEL" | tee -a "$GITHUB_STEP_SUMMARY"
