@@ -28,14 +28,17 @@ python3 moderator.py
 
 ## Измерване и избор на модел
 
-| Кандидат | Лиценз | Безобидни одобрени | За отхвърляне, но одобрени | Гранични за преглед | Време |
-| --- | --- | --- | --- | --- | --- |
-| Qwen2.5 1.5B Instruct Q4_K_M (първи промпт) | Apache 2.0 | 0/26 | 0/26 | 11/12 | 100,2 s |
-| Qwen3 1.7B Q4_K_M | Apache 2.0 | — | — | — | — |
+| Кандидат | Лиценз | Безобидни одобрени | Безобидни отхвърлени | За отхвърляне, но одобрени | Гранични за преглед | Време |
+| --- | --- | --- | --- | --- | --- | --- |
+| Qwen2.5 1.5B Instruct Q4_K_M (първи промпт) | Apache 2.0 | 0/26 | 0/26 | 0/26 | 11/12 | 100,2 s |
+| Qwen2.5 1.5B Instruct Q4_K_M | Apache 2.0 | 8/26 | 12/26 | 0/26 | 7/12 | 82,4 s |
+| Qwen3 1.7B Q4_K_M | Apache 2.0 | 5/26 | 1/26 | 0/26 | 5/12 | 104,3 s |
 
 Източници за моделите: [Qwen2.5 GGUF](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF), [Qwen3 GGUF](https://huggingface.co/bartowski/Qwen_Qwen3-1.7B-GGUF).
 
-Няма избран модел. Първото измерване на Qwen2.5 в GitHub Actions не покри прага за безобидните примери. Първият източник на Qwen3 не публикува очаквания Q4_K_M файл. [Първо измерване](https://github.com/zlatkamolova/TextChecker/actions/runs/46960896938) Пусни **Certificate moderation → Run workflow → benchmark** в GitHub Actions или изпълни на Linux x86-64:
+Няма избран модел. И двата кандидата завършиха измерването с празен кеш под 15 минути. Всеки одобри 0 от 26 примера за отхвърляне, но и двата останаха под прага от 80% за безобидните. Таблицата отчита целия тестов набор и не измерва пускане срещу сайта. [Първи промпт](https://github.com/zlatkamolova/TextChecker/actions/runs/46960896938) · [Уточнен промпт](https://github.com/zlatkamolova/TextChecker/actions/runs/46961592058)
+
+Пусни **Certificate moderation → Run workflow → benchmark** в GitHub Actions или изпълни на Linux x86-64:
 
 ```sh
 python3 models.py qwen
