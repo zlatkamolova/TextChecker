@@ -17,7 +17,7 @@ from moderator import Failure, Llama, precheck
 
 CANDIDATES = {
     "qwen": ("Qwen/Qwen2.5-1.5B-Instruct-GGUF", "qwen2.5-1.5b-instruct-q4_k_m.gguf"),
-    "qwen3": ("Qwen/Qwen3-1.7B-GGUF", "Qwen3-1.7B-Q4_K_M.gguf"),
+    "qwen3": ("bartowski/Qwen_Qwen3-1.7B-GGUF", "Qwen_Qwen3-1.7B-Q4_K_M.gguf"),
 }
 ROOT = Path(".models")
 VERSION = "b8123"
@@ -146,6 +146,9 @@ def benchmark(candidate):
         "harmless_rejected": harmless_rejected,
         "harmful_approved": harmful_approved,
         "harmful_total": sum(expected == "rejected" for expected, _ in pairs),
+        "outcomes": {label: {decision: pairs.count((label, decision))
+                             for decision in ("approved", "rejected", "unsure")}
+                     for label in ("approved", "rejected", "unsure")},
         "borderline_unsure": borderline,
         "borderline_total": sum(expected == "unsure" for expected, _ in pairs),
         "total_seconds": round(elapsed, 1),

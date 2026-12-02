@@ -30,12 +30,12 @@ python3 moderator.py
 
 | Кандидат | Лиценз | Безобидни одобрени | За отхвърляне, но одобрени | Гранични за преглед | Време |
 | --- | --- | --- | --- | --- | --- |
-| Qwen2.5 1.5B Instruct Q4_K_M | Apache 2.0 | — | — | — | — |
+| Qwen2.5 1.5B Instruct Q4_K_M (първи промпт) | Apache 2.0 | 0/26 | 0/26 | 11/12 | 100,2 s |
 | Qwen3 1.7B Q4_K_M | Apache 2.0 | — | — | — | — |
 
-Източници за моделите: [Qwen2.5 GGUF](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF), [Qwen3 GGUF](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF).
+Източници за моделите: [Qwen2.5 GGUF](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF), [Qwen3 GGUF](https://huggingface.co/bartowski/Qwen_Qwen3-1.7B-GGUF).
 
-Няма избран модел. Cloud проксито връща 403 при достъп до Hugging Face и измерването предстои. Пусни **Certificate moderation → Run workflow → benchmark** в GitHub Actions или изпълни на Linux x86-64:
+Няма избран модел. Първото измерване на Qwen2.5 в GitHub Actions не покри прага за безобидните примери. Първият източник на Qwen3 не публикува очаквания Q4_K_M файл. [Първо измерване](https://github.com/zlatkamolova/TextChecker/actions/runs/46960896938) Пусни **Certificate moderation → Run workflow → benchmark** в GitHub Actions или изпълни на Linux x86-64:
 
 ```sh
 python3 models.py qwen
