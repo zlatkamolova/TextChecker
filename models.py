@@ -9,6 +9,8 @@ import re
 import subprocess
 import sys
 import time
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote
 from urllib.request import urlopen
 
 from moderator import Failure, Llama, precheck
@@ -28,15 +30,21 @@ def validate(sha, size):
     return sha
 
 
-def resolve(candidate):
-    repo, file = CANDIDATES[candidate]
-    with urlopen(f"https://huggingface.co/api/models/{repo}?blobs=true", timeout=30) as response:
+def resolve(candidate, revision=None):
+    repo, filename = CANDIDATES[candidate]
+    suffix = f"/revision/{revision}" if revision else ""
+    with urlopen(f"https://huggingface.co/api/models/{repo}{suffix}?blobs=true",
+                 timeout=30) as response:
         metadata = json.load(response)
-    revision = validate(metadata["sha"], 40)
-    blob = next((entry for entry in metadata["siblings"] if entry["rfilename"] == file), None)
-    if not blob or "lfs" not in blob:
-        raise Failure("Избраният GGUF липсва в регистъра.")
-    return revision, validate(blob["lfs"]["sha256"], 64)
+    resolved_revision = validate(metadata["sha"], 40)
+    if revision and resolved_revision != revision:
+        raise Failure("Регистърът върна различна ревизия.")
+    files = [entry for entry in metadata["siblings"]
+             if Path(entry["rfilename"]).name.casefold() == filename.casefold()]
+    if len(files) != 1:
+        raise Failure("Избраният GGUF не е еднозначен в регистъра.")
+    blob = files[0]
+    return resolved_revision, validate(blob.get("lfs", {}).get("sha256"), 64), blob["rfilename"]
 
 
 def matches(path, sha):
@@ -63,8 +71,8 @@ def download(url, path, sha):
 
 
 @contextmanager
-def server(candidate, revision, sha):
-    repo, file = CANDIDATES[candidate]
+def server(candidate, revision, sha, filename=None):
+    repo, _ = CANDIDATES[candidate]
     validate(revision, 40)
     validate(sha, 64)
     archive = ROOT / f"llama-{VERSION}.tar.gz"
@@ -77,7 +85,13 @@ def server(candidate, revision, sha):
     if len(binaries) != 1:
         raise Failure("Липсва еднозначен llama-server в архива.")
     weights = ROOT / "weights" / f"{candidate}-{revision}.gguf"
-    download(f"https://huggingface.co/{repo}/resolve/{revision}/{file}", weights, sha)
+    if not matches(weights, sha):
+        if filename is None:
+            _, published_sha, filename = resolve(candidate, revision)
+            if published_sha != sha:
+                raise Failure("Регистърът върна различна контролна сума.")
+        download(f"https://huggingface.co/{repo}/resolve/{revision}/{quote(filename)}",
+                 weights, sha)
     with subprocess.Popen(
         [str(binaries[0]), "--model", str(weights), "--host", "127.0.0.1", "--port", "8188",
          "--ctx-size", "2048", "--threads", str(min(4, len(os.sched_getaffinity(0)))),
@@ -109,10 +123,10 @@ def server(candidate, revision, sha):
 
 def benchmark(candidate):
     started = time.monotonic()
-    revision, sha = resolve(candidate)
+    revision, sha, filename = resolve(candidate)
     model = Llama()
     cases = [json.loads(line) for line in Path("tests/cases.jsonl").read_text().splitlines()]
-    with server(candidate, revision, sha):
+    with server(candidate, revision, sha, filename):
         inference_started = time.monotonic()
         pairs = [(case["verdict"], (precheck(case) or model(case))["verdict"]) for case in cases]
     approved = sum(expected == actual == "approved" for expected, actual in pairs)
@@ -139,5 +153,11 @@ def benchmark(candidate):
 if __name__ == "__main__":
     try:
         benchmark(sys.argv[1])
-    except (Failure, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+    except HTTPError as error:
+        sys.exit(f"Регистърът върна HTTP {error.code}.")
+    except URLError:
+        sys.exit("Връзката към регистъра е неуспешна.")
+    except Failure as error:
+        sys.exit(str(error))
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         sys.exit(f"Измерването прекъсна ({type(error).__name__}).")

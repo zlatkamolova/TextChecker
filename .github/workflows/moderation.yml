@@ -33,7 +33,7 @@ jobs:
       MODERATION_MODEL_REVISION: ${{ vars.MODERATION_MODEL_REVISION }}
       MODERATION_MODEL_SHA256: ${{ vars.MODERATION_MODEL_SHA256 }}
     steps:
-      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s tests
@@ -44,7 +44,7 @@ jobs:
         run: python3 moderator.py --github-output "$GITHUB_OUTPUT"
       - name: Cache verified model files
         if: steps.queue.outputs.pending == 'true' && env.MODERATION_MODEL != ''
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
         with:
           path: .models/weights
           key: moderation-gguf-${{ env.MODERATION_MODEL }}-${{ env.MODERATION_MODEL_REVISION }}-${{ env.MODERATION_MODEL_SHA256 }}
@@ -74,7 +74,7 @@ jobs:
       contents: read
       issues: write
     steps:
-      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
       - name: Update the review issue
@@ -92,12 +92,18 @@ jobs:
       matrix:
         model: [qwen, qwen3]
     steps:
-      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
       - name: Evaluate model and report metrics
         env:
           MODEL: ${{ matrix.model }}
         run: |
-          set -o pipefail
-          python3 models.py "$MODEL" | tee -a "$GITHUB_STEP_SUMMARY"
+          if result=$(python3 models.py "$MODEL" 2>"$RUNNER_TEMP/benchmark-errors"); then
+            printf '%s\n' "$result" | tee -a "$GITHUB_STEP_SUMMARY"
+            printf '::notice title=Benchmark %s::%s\n' "$MODEL" "$result"
+          else
+            error=$(tail -n 1 "$RUNNER_TEMP/benchmark-errors")
+            printf '::error title=Benchmark %s::%s\n' "$MODEL" "$error"
+            exit 1
+          fi
