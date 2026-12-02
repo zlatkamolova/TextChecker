@@ -39,10 +39,15 @@ def resolve(candidate, revision=None):
     resolved_revision = validate(metadata["sha"], 40)
     if revision and resolved_revision != revision:
         raise Failure("Регистърът върна различна ревизия.")
+    stem = Path(filename).stem.casefold()
+    names = {filename.casefold(), f"{stem}-00001-of-00001.gguf"}
     files = [entry for entry in metadata["siblings"]
-             if Path(entry["rfilename"]).name.casefold() == filename.casefold()]
+             if Path(entry["rfilename"]).name.casefold() in names]
     if len(files) != 1:
-        raise Failure("Избраният GGUF не е еднозначен в регистъра.")
+        available = [entry["rfilename"] for entry in metadata["siblings"]
+                     if "q4_k_m" in entry["rfilename"].casefold()]
+        safe = [name for name in available if re.fullmatch(r"[A-Za-z0-9._/-]+", name)]
+        raise Failure("Избраният GGUF не е еднозначен. Q4_K_M: " + (", ".join(safe[:10]) or "няма"))
     blob = files[0]
     return resolved_revision, validate(blob.get("lfs", {}).get("sha256"), 64), blob["rfilename"]
 

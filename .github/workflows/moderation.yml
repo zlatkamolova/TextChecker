@@ -13,6 +13,11 @@ on:
         description: Evaluate candidate models with synthetic examples only
         type: boolean
         default: false
+      candidate:
+        description: Candidate to evaluate in benchmark mode
+        type: choice
+        options: [all, qwen, qwen3]
+        default: all
 
 concurrency:
   group: certificate-moderation
@@ -90,7 +95,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: [qwen, qwen3]
+        model: ${{ fromJSON(inputs.candidate == 'qwen' && '["qwen"]' || inputs.candidate == 'qwen3' && '["qwen3"]' || '["qwen","qwen3"]') }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
