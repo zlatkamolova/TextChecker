@@ -5,10 +5,6 @@ on:
     - cron: '17 3 * * *'
   workflow_dispatch:
     inputs:
-      dry_run:
-        description: Check up to 50 pending records without sending verdicts
-        type: boolean
-        default: true
       benchmark:
         description: Evaluate candidate models with synthetic examples only
         type: boolean
@@ -31,12 +27,10 @@ jobs:
     if: ${{ !inputs.benchmark }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    outputs:
-      review: ${{ steps.run.outputs.review }}
     env:
-      MODERATION_MODEL: ${{ vars.MODERATION_MODEL }}
-      MODERATION_MODEL_REVISION: ${{ vars.MODERATION_MODEL_REVISION }}
-      MODERATION_MODEL_SHA256: ${{ vars.MODERATION_MODEL_SHA256 }}
+      MODERATION_MODEL: ${{ vars.MODERATION_MODEL || 'qwen3' }}
+      MODERATION_MODEL_REVISION: ${{ vars.MODERATION_MODEL_REVISION || 'dcb19155b962dbb6389f4691a982043a8e651022' }}
+      MODERATION_MODEL_SHA256: ${{ vars.MODERATION_MODEL_SHA256 || '72c5c3cb38fa32d5256e2fe30d03e7a64c6c79e668ad84057e3bd66e250b24fb' }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -48,45 +42,23 @@ jobs:
           MODERATION_TOKEN: ${{ secrets.MODERATION_TOKEN }}
         run: python3 moderator.py --github-output "$GITHUB_OUTPUT"
       - name: Cache verified model files
-        if: steps.queue.outputs.pending == 'true' && env.MODERATION_MODEL != ''
+        if: steps.queue.outputs.pending == 'true'
         uses: actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
         with:
           path: .models/weights
           key: moderation-gguf-${{ env.MODERATION_MODEL }}-${{ env.MODERATION_MODEL_REVISION }}-${{ env.MODERATION_MODEL_SHA256 }}
-      - name: Moderate pending certificates
-        id: run
+      - name: Generate recommendations
         if: steps.queue.outputs.pending == 'true'
         env:
           MODERATION_TOKEN: ${{ secrets.MODERATION_TOKEN }}
-          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           report="$RUNNER_TEMP/moderation-report.md"
           trap 'if [[ -f "$report" ]]; then cat "$report" >> "$GITHUB_STEP_SUMMARY"; fi' EXIT
-          args=()
-          if [[ "$DRY_RUN" == true ]]; then args+=(--dry-run); fi
-          python3 moderator.py "${args[@]}" --report-file "$report" --review-output "$GITHUB_OUTPUT"
+          python3 moderator.py --dry-run --report-file "$report"
       - name: Report empty queue
         if: steps.queue.outputs.pending == 'false'
         run: |
           printf '## Модерация на удостоверения\n- approved — 0\n- rejected — 0\n- unsure — 0\n' >> "$GITHUB_STEP_SUMMARY"
-
-  review:
-    if: ${{ always() && needs.moderate.outputs.review != '' }}
-    needs: moderate
-    runs-on: ubuntu-24.04
-    timeout-minutes: 2
-    permissions:
-      contents: read
-      issues: write
-    steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-        with:
-          persist-credentials: false
-      - name: Update the review issue
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REVIEW: ${{ needs.moderate.outputs.review }}
-        run: python3 review_issue.py
 
   benchmark:
     if: inputs.benchmark
