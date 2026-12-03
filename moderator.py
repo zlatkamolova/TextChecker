@@ -273,6 +273,8 @@ def main():
             results, skipped = run(api, model, args.dry_run, on_batch=save_report)
         print(report(results, skipped, args.dry_run), end="")
     except Failure as error:
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            print(f"::error::{error}")
         parser.exit(1, f"{error}\n")
 
 
