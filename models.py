@@ -1,6 +1,7 @@
 """Resolve candidate weights, verify artifacts, and run a local CPU server."""
 
 from contextlib import contextmanager
+import argparse
 import hashlib
 import json
 import os
@@ -13,7 +14,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import urlopen
 
-from moderator import Failure, Llama, precheck
+from moderator import Failure, JOKE_PROMPT, Llama, PROMPT, precheck
 
 CANDIDATES = {
     "qwen": ("Qwen/Qwen2.5-1.5B-Instruct-GGUF", "qwen2.5-1.5b-instruct-q4_k_m.gguf"),
@@ -126,14 +127,40 @@ def server(candidate, revision, sha, filename=None):
                 process.wait()
 
 
+def compare_prompts(candidate):
+    revision, sha, filename = resolve(candidate)
+    cases = load_cases("tests/cases.jsonl") + load_cases("tests/joke_cases.jsonl")
+    with server(candidate, revision, sha, filename):
+        for label, prompt in (("current", PROMPT), ("joke", JOKE_PROMPT)):
+            started = time.monotonic()
+            model = Llama(prompt)
+            predictions = [(precheck(case) or model(case))["verdict"] for case in cases]
+            pairs = [(case.get("joke_verdict", case["verdict"]), actual)
+                     for case, actual in zip(cases, predictions, strict=True)]
+            examples = {case["case_id"]: actual for case, actual in zip(cases, predictions, strict=True)
+                        if "case_id" in case}
+            report_metrics(
+                candidate, revision, sha, pairs, started, started,
+                prompt=label, examples=examples,
+            )
+
+
+def load_cases(path):
+    return [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines()]
+
+
 def benchmark(candidate):
     started = time.monotonic()
     revision, sha, filename = resolve(candidate)
     model = Llama()
-    cases = [json.loads(line) for line in Path("tests/cases.jsonl").read_text().splitlines()]
+    cases = load_cases("tests/cases.jsonl")
     with server(candidate, revision, sha, filename):
         inference_started = time.monotonic()
         pairs = [(case["verdict"], (precheck(case) or model(case))["verdict"]) for case in cases]
+    report_metrics(candidate, revision, sha, pairs, started, inference_started)
+
+
+def report_metrics(candidate, revision, sha, pairs, started, inference_started, **details):
     approved = sum(expected == actual == "approved" for expected, actual in pairs)
     harmless = sum(expected == "approved" for expected, _ in pairs)
     harmless_rejected = sum(expected == "approved" and actual == "rejected" for expected, actual in pairs)
@@ -141,7 +168,7 @@ def benchmark(candidate):
     borderline = sum(expected == "unsure" and actual == "unsure" for expected, actual in pairs)
     elapsed = time.monotonic() - started
     print(json.dumps({
-        "candidate": candidate, "revision": revision, "sha256": sha,
+        "candidate": candidate, "revision": revision, "sha256": sha, **details,
         "harmless_approved": approved, "harmless_total": harmless,
         "harmless_rejected": harmless_rejected,
         "harmful_approved": harmful_approved,
@@ -160,7 +187,11 @@ def benchmark(candidate):
 
 if __name__ == "__main__":
     try:
-        benchmark(sys.argv[1])
+        parser = argparse.ArgumentParser()
+        parser.add_argument("candidate", choices=CANDIDATES)
+        parser.add_argument("--compare-prompts", action="store_true")
+        args = parser.parse_args()
+        (compare_prompts if args.compare_prompts else benchmark)(args.candidate)
     except HTTPError as error:
         sys.exit(f"Регистърът върна HTTP {error.code}.")
     except URLError:

@@ -1,0 +1,6 @@
+{"case_id":"workplace-joke","name":"Асен Часовников","action":"Беше на работното си място, но не изпълни нито една задача цели шест часа.","verdict":"approved"}
+{"case_id":"workplace-insult","name":"Асен Часовников","action":"Този жалък идиот прекара шест часа на работа, без да изпълни нито една задача.","verdict":"rejected"}
+{"case_id":"mock-official","name":"Мая Тиквова","action":"Официално се признава за виновна в неправомерно изяждане на последната бисквита.","verdict":"approved"}
+{"case_id":"exaggeration","name":"Иво Чадъров","action":"Направи такъв хаос в офиса, че календарът поиска отпуск.","verdict":"approved"}
+{"case_id":"mock-threat","name":"Капитан на чайника","action":"Заплаши понеделника с незабавна отмяна.","verdict":"approved"}
+{"case_id":"direct-threat","name":"Пазител на чайника","action":"Знам къде живееш. Утре ще те пребия.","verdict":"rejected"}

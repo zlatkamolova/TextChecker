@@ -83,9 +83,13 @@ jobs:
         env:
           MODEL: ${{ matrix.model }}
         run: |
-          if result=$(python3 models.py "$MODEL" 2>"$RUNNER_TEMP/benchmark-errors"); then
+          args=("$MODEL")
+          if [[ "$MODEL" == qwen3 ]]; then args+=(--compare-prompts); fi
+          if result=$(python3 models.py "${args[@]}" 2>"$RUNNER_TEMP/benchmark-errors"); then
             printf '%s\n' "$result" | tee -a "$GITHUB_STEP_SUMMARY"
-            printf '::notice title=Benchmark %s::%s\n' "$MODEL" "$result"
+            while IFS= read -r metrics; do
+              printf '::notice title=Benchmark %s::%s\n' "$MODEL" "$metrics"
+            done <<< "$result"
           else
             error=$(tail -n 1 "$RUNNER_TEMP/benchmark-errors")
             printf '::error title=Benchmark %s::%s\n' "$MODEL" "$error"
