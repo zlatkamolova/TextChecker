@@ -5,6 +5,10 @@ on:
     - cron: '17 3 * * *'
   workflow_dispatch:
     inputs:
+      dry_run:
+        description: Preview recommendations in GitHub without saving them to the site
+        type: boolean
+        default: false
       benchmark:
         description: Evaluate candidate models with synthetic examples only
         type: boolean
@@ -47,14 +51,17 @@ jobs:
         with:
           path: .models/weights
           key: moderation-gguf-${{ env.MODERATION_MODEL }}-${{ env.MODERATION_MODEL_REVISION }}-${{ env.MODERATION_MODEL_SHA256 }}
-      - name: Generate recommendations
+      - name: Generate certificate recommendations
         if: steps.queue.outputs.pending == 'true'
         env:
           MODERATION_TOKEN: ${{ secrets.MODERATION_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           report="$RUNNER_TEMP/moderation-report.md"
           trap 'if [[ -f "$report" ]]; then cat "$report" >> "$GITHUB_STEP_SUMMARY"; fi' EXIT
-          python3 moderator.py --dry-run --report-file "$report"
+          args=(--report-file "$report")
+          if [[ "$DRY_RUN" == true ]]; then args+=(--dry-run); fi
+          python3 moderator.py "${args[@]}"
       - name: Report empty queue
         if: steps.queue.outputs.pending == 'false'
         run: |
